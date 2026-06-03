@@ -124,10 +124,23 @@ _find_python() {
   fi
 }
 
-# Compute a short MD5 hash (first 8 chars)
+# Compute a short hash (first 8 chars) of a string — keeps session names and Unix
+# socket paths short and unique. Deterministic per input within a platform.
 # Usage: _md5_short "string"
+#
+# Linux / Git Bash have md5sum; macOS has md5 instead (where -s takes the string as
+# an operand, not via stdin). A final cksum fallback guarantees this never fails — a
+# missing tool here would otherwise abort the whole test under `set -euo pipefail`
+# before test_init prints anything, leaving an empty log and no clue why.
 _md5_short() {
-  echo "$1" | md5sum 2>/dev/null | cut -c1-8 || echo "$1" | md5 -q -s 2>/dev/null | cut -c1-8
+  local input="$1"
+  if command -v md5sum >/dev/null 2>&1; then
+    echo "$input" | md5sum | cut -c1-8
+  elif command -v md5 >/dev/null 2>&1; then
+    md5 -q -s "$input" | cut -c1-8
+  else
+    echo "$input" | cksum | cut -c1-8
+  fi
 }
 
 # Test state
