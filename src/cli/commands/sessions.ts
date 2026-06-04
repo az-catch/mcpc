@@ -251,6 +251,24 @@ function statelessField(connectionMode: ConnectionMode | undefined): { stateless
 }
 
 /**
+ * Resolve a session's connection mode for the list output. Prefers the mode the bridge
+ * derived and persisted at connect; until that exists (a session still completing its
+ * first connect, or one persisted before this field existed) fall back to what the
+ * transport already implies — a stdio child process is always stateful, and an HTTP
+ * session with an assigned MCP session id is stateful. Only a not-yet-connected HTTP
+ * session stays `unknown`.
+ */
+export function sessionConnectionMode(
+  session: { server: ServerConfig; mcpSessionId?: string },
+  connectionMode: ConnectionMode | undefined
+): ConnectionMode {
+  if (connectionMode && connectionMode !== 'unknown') return connectionMode;
+  if (session.server.command) return 'stateful'; // stdio is always stateful
+  if (session.mcpSessionId) return 'stateful'; // HTTP that assigned a session id
+  return 'unknown';
+}
+
+/**
  * Connect to a session via the bridge and build a populated ConnectResultEntry from
  * its InitializeResult and tools list. The entry's `_mcpc.server` headers are redacted.
  */
@@ -721,13 +739,14 @@ export async function listSessionsAndAuthProfiles(options: {
   const profiles = await listAuthProfiles();
 
   if (options.outputMode === 'json') {
-    // Add bridge status to JSON output. The persisted `connectionMode` enum (stored in
-    // sessions.json) is mapped to the public `stateless` field here so the list output
-    // matches `mcpc @<session>` and `mcpc connect` (null until the mode is known).
+    // Add bridge status to JSON output. The persisted `connectionMode` (stored in
+    // sessions.json) maps to the public `stateless` field; when it isn't persisted yet,
+    // sessionConnectionMode() infers it from the transport (stdio is always stateful) so
+    // the list matches `mcpc @<session>` and `mcpc connect` instead of showing null.
     const sessionsWithStatus = sessions.map(({ connectionMode, ...session }) => ({
       ...session,
       status: getBridgeStatus(session),
-      ...statelessField(connectionMode),
+      ...statelessField(sessionConnectionMode(session, connectionMode)),
     }));
     console.log(
       formatOutput(

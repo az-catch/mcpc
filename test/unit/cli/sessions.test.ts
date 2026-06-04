@@ -2,7 +2,36 @@
  * Tests for sessions command helpers
  */
 
-import { formatTimeAgo } from '../../../src/cli/commands/sessions.js';
+import { formatTimeAgo, sessionConnectionMode } from '../../../src/cli/commands/sessions.js';
+
+describe('sessionConnectionMode', () => {
+  const stdio = { server: { command: 'npx', args: ['-y', 'some-server'] } };
+  const httpWithId = { server: { url: 'https://mcp.example.com' }, mcpSessionId: 'abc' };
+  const httpNoId = { server: { url: 'https://mcp.example.com' } };
+
+  it('trusts a persisted stateful/stateless mode', () => {
+    expect(sessionConnectionMode(httpWithId, 'stateful')).toBe('stateful');
+    expect(sessionConnectionMode(httpNoId, 'stateless')).toBe('stateless');
+  });
+
+  it('infers stdio as stateful even before the mode is persisted', () => {
+    // The bug: stdio sessions briefly showed `stateless: null` before connect finished.
+    expect(sessionConnectionMode(stdio, undefined)).toBe('stateful');
+  });
+
+  it('infers an HTTP session with an MCP session id as stateful', () => {
+    expect(sessionConnectionMode(httpWithId, undefined)).toBe('stateful');
+  });
+
+  it('leaves a not-yet-connected HTTP session (no session id) unknown', () => {
+    expect(sessionConnectionMode(httpNoId, undefined)).toBe('unknown');
+  });
+
+  it('falls back to transport inference when the persisted mode is unknown', () => {
+    expect(sessionConnectionMode(stdio, 'unknown')).toBe('stateful');
+    expect(sessionConnectionMode(httpNoId, 'unknown')).toBe('unknown');
+  });
+});
 
 describe('formatTimeAgo', () => {
   const NOW = new Date('2026-06-01T12:00:00Z');
