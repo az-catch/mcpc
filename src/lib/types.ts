@@ -254,6 +254,10 @@ export interface AuthCredentials {
   accessToken?: string;
   // HTTP headers (from --header flags, stored in keychain)
   headers?: Record<string, string>;
+  // Bearer token that the bridge's proxy server requires (from --proxy-bearer-token).
+  // Read by the CLI before spawn and sent via IPC so the bridge never reads it from
+  // the keychain itself (a cross-binary keychain read blocks on macOS — see #265).
+  proxyBearerToken?: string;
 }
 
 /**
