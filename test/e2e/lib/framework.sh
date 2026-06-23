@@ -99,6 +99,33 @@ _kill_tree() {
   fi
 }
 
+# Check whether a process is still alive (cross-platform). Returns 0 if alive.
+# Usage: _process_alive <pid>
+_process_alive() {
+  local pid="$1"
+  if is_windows; then
+    tasklist //FI "PID eq $pid" //NH 2>/dev/null | grep -q "$pid"
+  else
+    kill -0 "$pid" 2>/dev/null
+  fi
+}
+
+# Poll until a process exits, up to <timeout_s> seconds (default 10). Returns 0 if
+# it exited within the timeout, 1 otherwise. On SIGTERM platforms the bridge does a
+# graceful shutdown (closing the stdio child) that can take a second or two, so a
+# fixed sleep races it; poll instead.
+# Usage: _wait_for_death <pid> [timeout_s]
+_wait_for_death() {
+  local pid="$1"
+  local timeout_s="${2:-10}"
+  local deadline=$((SECONDS + timeout_s))
+  while _process_alive "$pid"; do
+    [ "$SECONDS" -ge "$deadline" ] && return 1
+    sleep 0.2
+  done
+  return 0
+}
+
 # Wait for a background process to exit after it has been killed.
 # On Windows, wait can block forever if the process ignores signals, so
 # we skip the wait entirely and rely on kill -9 having done its job.
@@ -939,9 +966,24 @@ EOF
 
 # Create config for filesystem server
 # Usage: create_fs_config [path]
+#
+# Launches the locally-installed @modelcontextprotocol/server-filesystem (a
+# devDependency) directly with node, rather than `npx -y @modelcontextprotocol/
+# server-filesystem`. `npx -y` performs a network install whose dependency tree is
+# intermittently incomplete (missing the transitive `ajv`), which crashes the
+# server on startup with "Cannot find module 'ajv'". The project-managed install is
+# complete and deterministic, and resolving it via PROJECT_ROOT keeps this
+# independent of the current working directory and cross-platform (forward slashes
+# work for node on every OS).
 create_fs_config() {
   local path="${1:-$TEST_TMP}"
-  create_stdio_config "fs" "npx" "-y" "@modelcontextprotocol/server-filesystem" "$path"
+  local entry
+  entry=$(node -e "const p=require('path'); const r=require.resolve('@modelcontextprotocol/server-filesystem/package.json',{paths:[process.env.PROJECT_ROOT]}); process.stdout.write(p.join(p.dirname(r),'dist','index.js').split(p.sep).join('/'))" 2>/dev/null)
+  if [[ -z "$entry" ]]; then
+    echo "ERROR: @modelcontextprotocol/server-filesystem is not installed; run 'pnpm install'" >&2
+    return 1
+  fi
+  create_stdio_config "fs" "node" "$entry" "$path"
 }
 
 # ============================================================================

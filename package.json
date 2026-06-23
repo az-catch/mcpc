@@ -69,6 +69,7 @@
     "viem": "^2.52.2"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server-filesystem": "2026.1.14",
     "@types/node": "^25.9.3",
     "@types/proper-lockfile": "^4.1.4",
     "@types/qrcode-terminal": "^0.12.2",

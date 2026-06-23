@@ -52,18 +52,10 @@ test_pass
 # Test: kill the bridge process
 test_case "kill bridge process"
 _kill_tree "$original_pid"
-# Wait for process to actually die
-sleep 1
-if is_windows; then
-  if tasklist //FI "PID eq $original_pid" //NH 2>/dev/null | grep -q "$original_pid"; then
-    test_fail "bridge process should have been killed"
-    exit 1
-  fi
-else
-  if kill -0 "$original_pid" 2>/dev/null; then
-    test_fail "bridge process should have been killed"
-    exit 1
-  fi
+# Wait for the process to actually exit (graceful SIGTERM shutdown can take a moment)
+if ! _wait_for_death "$original_pid" 10; then
+  test_fail "bridge process should have been killed"
+  exit 1
 fi
 test_pass
 
